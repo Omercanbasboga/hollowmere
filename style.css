@@ -110,6 +110,30 @@ h1 {
   font-style: italic;
 }
 
+.mute-button {
+  margin-top: 0.8rem;
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.3rem 0.9rem;
+  font-family: Georgia, serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.mute-button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.mute-button.muted {
+  color: var(--lose);
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
 main {
   width: 100%;
   max-width: 520px;
@@ -124,16 +148,16 @@ main {
   flex-wrap: wrap;
 }
 
-.moves {
+.stat {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.5rem 1rem;
   text-align: center;
-  min-width: 90px;
+  min-width: 80px;
 }
 
-.moves-count {
+.stat-count {
   display: block;
   font-family: "Cinzel", Georgia, serif;
   font-size: 1.6rem;
@@ -141,7 +165,7 @@ main {
   color: var(--accent);
 }
 
-.moves-label {
+.stat-label {
   font-size: 0.7rem;
   color: var(--text-dim);
   text-transform: uppercase;
@@ -233,6 +257,48 @@ main {
 .board-wrap {
   display: flex;
   justify-content: center;
+  position: relative;
+}
+
+.toast {
+  position: absolute;
+  top: -2.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.toast.visible {
+  opacity: 1;
+}
+
+.combo-popup {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 1.1rem;
+  color: #fff2d8;
+  text-shadow: 0 0 12px rgba(255, 200, 120, 0.7);
+  pointer-events: none;
+  animation: combo-rise 0.85s ease-out forwards;
+  z-index: 4;
+}
+
+@keyframes combo-rise {
+  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.8); }
+  20% { opacity: 1; transform: translate(-50%, -55%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -90%) scale(1); }
 }
 
 .board {
@@ -279,6 +345,10 @@ main {
   animation: tile-pop-in 0.22s ease-out;
 }
 
+.tile.shake {
+  animation: tile-shake 0.22s ease-in-out;
+}
+
 @keyframes fade-out {
   to { opacity: 0; transform: scale(0.5); }
 }
@@ -286,6 +356,12 @@ main {
 @keyframes tile-pop-in {
   from { opacity: 0; transform: scale(0.3); }
   to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tile-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
 }
 
 .tile svg {

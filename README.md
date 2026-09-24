@@ -2,7 +2,8 @@
 
 A match-3 game with a rule on top: matching a creature's tiles fills its ward meter, and once a
 meter's full, that creature is sealed for the rest of the run. Seal all five before you run out of
-moves and Hollowmere holds. Don't, and it falls.
+moves and the floor holds. Clear it and the next floor opens with fewer moves and a harder crowd.
+Run out of moves first and Hollowmere falls.
 
 Play it here: [live link once deployed]
 
@@ -28,6 +29,10 @@ screen). Fill a meter and that creature is sealed, gone from the board and gone 
 pool, which also makes the remaining board a little less crowded.
 
 Every swap that doesn't produce a match is free, it just reverts. Only real matches cost you a move.
+Cascades chain: if clearing a match drops new tiles into another match, that counts as a combo step
+and scores more per tile. If the board ever runs out of legal swaps it reshuffles itself rather than
+softlocking you. Sound is a handful of synthesized tones through the Web Audio API, no audio files,
+and it's muteable from the header.
 
 ## Why it's built this way
 

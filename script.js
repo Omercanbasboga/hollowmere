@@ -39,10 +39,92 @@ const state = {
   animating: false,
   clearingCells: new Set(),
   newCells: new Set(),
+  shakeCells: new Set(),
+  score: 0,
+  floor: 1,
+  muted: false,
 };
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// --- Sound -----------------------------------------------------------
+// Small Web Audio synth, no audio files. Every sound is a couple of
+// oscillator envelopes so there's nothing to load and nothing to break
+// if a browser blocks autoplay before the first click.
+
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (state.muted) return null;
+  if (!audioCtx) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    audioCtx = new Ctor();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function tone(freq, { duration = 0.12, type = "sine", gain = 0.08, delay = 0 } = {}) {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const amp = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const start = ctx.currentTime + delay;
+  amp.gain.setValueAtTime(0, start);
+  amp.gain.linearRampToValueAtTime(gain, start + 0.015);
+  amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  osc.connect(amp);
+  amp.connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + duration + 0.02);
+}
+
+const sfx = {
+  select: () => tone(520, { duration: 0.08, type: "triangle", gain: 0.05 }),
+  invalid: () => {
+    tone(160, { duration: 0.16, type: "square", gain: 0.05 });
+    tone(120, { duration: 0.18, type: "square", gain: 0.04, delay: 0.03 });
+  },
+  match: (comboStep) => {
+    const base = 440 + Math.min(comboStep, 6) * 60;
+    tone(base, { duration: 0.16, type: "triangle", gain: 0.07 });
+    tone(base * 1.5, { duration: 0.14, type: "sine", gain: 0.05, delay: 0.02 });
+  },
+  seal: () => {
+    [440, 554, 659, 880].forEach((f, i) =>
+      tone(f, { duration: 0.35, type: "sine", gain: 0.06, delay: i * 0.06 })
+    );
+  },
+  win: () => {
+    [523, 659, 784, 1046].forEach((f, i) =>
+      tone(f, { duration: 0.3, type: "triangle", gain: 0.07, delay: i * 0.12 })
+    );
+  },
+  lose: () => {
+    [392, 349, 293, 246].forEach((f, i) =>
+      tone(f, { duration: 0.35, type: "sawtooth", gain: 0.05, delay: i * 0.14 })
+    );
+  },
+  reshuffle: () => tone(300, { duration: 0.2, type: "sine", gain: 0.05 }),
+};
+
+function loadMuted() {
+  try {
+    return localStorage.getItem("hollowmere-muted") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function saveMuted(muted) {
+  try {
+    localStorage.setItem("hollowmere-muted", muted ? "1" : "0");
+  } catch (e) {}
 }
 
 async function loadConfig(levelId) {
@@ -65,6 +147,18 @@ async function loadConfig(levelId) {
     console.warn("live-ops config unreachable, using defaults:", err.message);
     return DEFAULT_CONFIG;
   }
+}
+
+// Scales a fresh config for the floor after the one that was just won.
+// Board stays a fixed size (the CSS grid is tuned for it), everything
+// else tightens up so floor 5 actually feels different from floor 1.
+function nextFloorConfig(baseConfig, floor) {
+  return {
+    boardSize: baseConfig.boardSize,
+    moveLimit: Math.max(12, baseConfig.moveLimit - (floor - 1) * 2),
+    wardTarget: baseConfig.wardTarget + Math.floor((floor - 1) * 1.5),
+    difficultyMultiplier: baseConfig.difficultyMultiplier + (floor - 1) * 0.35,
+  };
 }
 
 function randomUnsealedType() {
@@ -124,6 +218,59 @@ function findMatches(board) {
   return matched;
 }
 
+// Brute-force check used only for softlock detection: is there any
+// adjacent swap left on the board that would produce a match? Board is
+// at most 9x9 in practice, so this is cheap enough to run after every
+// settle without a smarter approach.
+function hasAnyMove() {
+  const n = state.boardSize;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (c + 1 < n) {
+        swapCells(r, c, r, c + 1);
+        const found = findMatches(state.board).size > 0;
+        swapCells(r, c, r, c + 1);
+        if (found) return true;
+      }
+      if (r + 1 < n) {
+        swapCells(r, c, r + 1, c);
+        const found = findMatches(state.board).size > 0;
+        swapCells(r, c, r + 1, c);
+        if (found) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function reshuffleBoard() {
+  const n = state.boardSize;
+  const pool = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (state.board[r][c] !== null) pool.push(state.board[r][c]);
+    }
+  }
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  let idx = 0;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (state.board[r][c] !== null) state.board[r][c] = pool[idx++];
+    }
+  }
+  let safety = 0;
+  let stuck = findMatches(state.board);
+  while (stuck.size > 0 && safety < 20) {
+    clearCells(stuck);
+    applyGravityAndRefill();
+    stuck = findMatches(state.board);
+    safety++;
+  }
+}
+
 function tallyWard(matchSet) {
   for (const key of matchSet) {
     const [r, c] = key.split(",").map(Number);
@@ -159,10 +306,28 @@ function applyGravityAndRefill() {
   state.newCells = newCells;
 }
 
+function showComboPopup(comboStep, gained) {
+  const wrap = document.getElementById("board-wrap");
+  if (!wrap) return;
+  const el = document.createElement("div");
+  el.className = "combo-popup";
+  el.textContent = comboStep > 0 ? `Chain x${comboStep + 1}  +${gained}` : `+${gained}`;
+  wrap.appendChild(el);
+  el.addEventListener("animationend", () => el.remove());
+  setTimeout(() => el.remove(), 900);
+}
+
 async function resolveMatchesLoop(matches) {
   let current = matches;
+  let comboStep = 0;
   while (current.size > 0) {
     tallyWard(current);
+    const gained = current.size * 10 * (1 + comboStep * 0.5);
+    const gainedRounded = Math.round(gained);
+    state.score += gainedRounded;
+    sfx.match(comboStep);
+    showComboPopup(comboStep, gainedRounded);
+
     state.clearingCells = current;
     render();
     await wait(200);
@@ -176,6 +341,7 @@ async function resolveMatchesLoop(matches) {
     render();
 
     current = findMatches(state.board);
+    comboStep++;
   }
 }
 
@@ -185,6 +351,7 @@ function checkSeals() {
     if ((state.wardProgress[creature.id] || 0) < state.wardTarget) continue;
 
     state.sealed.add(creature.id);
+    sfx.seal();
     let purgedAny = false;
     for (let r = 0; r < state.boardSize; r++) {
       for (let c = 0; c < state.boardSize; c++) {
@@ -202,15 +369,38 @@ function checkWinLose() {
   const allSealed = CREATURES.every((c) => state.sealed.has(c.id));
   if (allSealed) {
     state.gameOver = true;
-    showOverlay("Hollowmere holds.", "Every ward is sealed. For now.", "win");
+    sfx.win();
+    showOverlay(
+      "Hollowmere holds.",
+      `Floor ${state.floor} cleared. Score: ${state.score}.`,
+      "win"
+    );
+    return true;
   } else if (state.movesLeft <= 0) {
     state.gameOver = true;
+    sfx.lose();
     showOverlay(
       "Hollowmere falls.",
-      "You ran out of moves before the last ward held.",
+      `You ran out of moves on floor ${state.floor}. Score: ${state.score}.`,
       "lose"
     );
+    return true;
   }
+  return false;
+}
+
+async function maybeReshuffle() {
+  if (state.gameOver) return;
+  if (hasAnyMove()) return;
+  sfx.reshuffle();
+  const toast = document.getElementById("toast");
+  toast.textContent = "No moves left on the board. The wards reshuffle it.";
+  toast.classList.add("visible");
+  await wait(500);
+  reshuffleBoard();
+  render();
+  await wait(900);
+  toast.classList.remove("visible");
 }
 
 function swapCells(r1, c1, r2, c2) {
@@ -224,6 +414,11 @@ async function trySwap(r1, c1, r2, c2) {
   const matches = findMatches(state.board);
   if (matches.size === 0) {
     swapCells(r1, c1, r2, c2);
+    sfx.invalid();
+    state.shakeCells = new Set([r1 + "," + c1, r2 + "," + c2]);
+    render();
+    await wait(220);
+    state.shakeCells = new Set();
     render();
     return;
   }
@@ -233,10 +428,12 @@ async function trySwap(r1, c1, r2, c2) {
   render();
 
   await resolveMatchesLoop(matches);
-  checkWinLose();
+  const ended = checkWinLose();
 
   state.animating = false;
   render();
+
+  if (!ended) await maybeReshuffle();
 }
 
 function onTileClick(r, c) {
@@ -244,6 +441,7 @@ function onTileClick(r, c) {
 
   if (!state.selected) {
     state.selected = { r, c };
+    sfx.select();
     render();
     return;
   }
@@ -258,6 +456,8 @@ function onTileClick(r, c) {
 
   const adjacent = Math.abs(r1 - r) + Math.abs(c1 - c) === 1;
   if (!adjacent) {
+    state.selected = { r, c };
+    sfx.select();
     render();
     return;
   }
@@ -267,6 +467,8 @@ function onTileClick(r, c) {
 
 function render() {
   document.getElementById("moves-count").textContent = state.movesLeft;
+  document.getElementById("score-count").textContent = state.score;
+  document.getElementById("floor-count").textContent = state.floor;
   renderWards();
   renderBoard();
   state.newCells = new Set();
@@ -323,6 +525,8 @@ function renderBoard() {
       }
       if (state.clearingCells.has(key)) {
         tile.classList.add("clearing");
+      } else if (state.shakeCells.has(key)) {
+        tile.classList.add("shake");
       } else if (state.newCells.has(key)) {
         tile.classList.add("tile-pop");
       }
@@ -342,6 +546,9 @@ function showOverlay(title, text, variant) {
   card.classList.add(variant === "win" ? "overlay-card--win" : "overlay-card--lose");
   document.getElementById("overlay-title").textContent = title;
   document.getElementById("overlay-text").textContent = text;
+  const btn = document.getElementById("overlay-button");
+  btn.textContent = variant === "win" ? "Descend to the next floor" : "Try again";
+  btn.dataset.variant = variant;
   document.getElementById("overlay").hidden = false;
 }
 
@@ -366,7 +573,7 @@ function hideOverlay() {
   document.getElementById("overlay").hidden = true;
 }
 
-function initGame(config) {
+function initGame(config, options = {}) {
   state.lastConfig = config;
   state.boardSize = config.boardSize;
   state.moveLimit = config.moveLimit;
@@ -380,6 +587,12 @@ function initGame(config) {
   state.gameOver = false;
   state.animating = false;
   state.clearingCells = new Set();
+  state.shakeCells = new Set();
+
+  if (options.resetRun) {
+    state.score = 0;
+    state.floor = 1;
+  }
 
   state.board = [];
   for (let r = 0; r < state.boardSize; r++) {
@@ -406,19 +619,48 @@ function initGame(config) {
 
   hideOverlay();
   render();
+  maybeReshuffle();
+}
+
+function updateMuteButton() {
+  const btn = document.getElementById("mute-button");
+  if (!btn) return;
+  btn.textContent = state.muted ? "Sound off" : "Sound on";
+  btn.classList.toggle("muted", state.muted);
 }
 
 const retryBtn = document.getElementById("overlay-button");
-retryBtn.addEventListener("click", () => initGame(state.lastConfig || DEFAULT_CONFIG));
+retryBtn.addEventListener("click", () => {
+  const variant = retryBtn.dataset.variant;
+  if (variant === "win") {
+    state.floor += 1;
+    const base = state.lastConfig || DEFAULT_CONFIG;
+    initGame(nextFloorConfig(base, state.floor));
+  } else {
+    initGame(state.lastConfig || DEFAULT_CONFIG, { resetRun: true });
+  }
+});
 
 const beginBtn = document.getElementById("begin-button");
 beginBtn.addEventListener("click", () => {
   document.getElementById("intro-overlay").hidden = true;
+  getAudioCtx();
 });
 
+const muteBtn = document.getElementById("mute-button");
+if (muteBtn) {
+  muteBtn.addEventListener("click", () => {
+    state.muted = !state.muted;
+    saveMuted(state.muted);
+    updateMuteButton();
+  });
+}
+
+state.muted = loadMuted();
+updateMuteButton();
 renderCodex();
 
 (async function boot() {
   const config = await loadConfig(LEVEL_ID);
-  initGame(config);
+  initGame(config, { resetRun: true });
 })();

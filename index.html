@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -51,19 +51,29 @@
 <header>
   <h1>Hollowmere</h1>
   <p class="tagline">A match-3 about sealing what's crawling up from underneath.</p>
+  <button id="mute-button" class="mute-button" type="button">Sound on</button>
 </header>
 
 <main>
   <section class="hud">
-    <div class="moves">
-      <span class="moves-count" id="moves-count">--</span>
-      <span class="moves-label">moves left</span>
+    <div class="stat">
+      <span class="stat-count" id="floor-count">1</span>
+      <span class="stat-label">floor</span>
+    </div>
+    <div class="stat">
+      <span class="stat-count" id="moves-count">--</span>
+      <span class="stat-label">moves left</span>
+    </div>
+    <div class="stat">
+      <span class="stat-count" id="score-count">0</span>
+      <span class="stat-label">score</span>
     </div>
     <div class="wards" id="wards"></div>
   </section>
 
-  <section class="board-wrap">
+  <section class="board-wrap" id="board-wrap">
     <div class="board" id="board"></div>
+    <div class="toast" id="toast"></div>
   </section>
 
   <div class="overlay" id="intro-overlay">
@@ -73,7 +83,8 @@
         Hollowmere used to be a keep. Now it's mostly rubble and things that shouldn't move.
         You're the last Warden left, and the wards that kept the depths shut are failing floor
         by floor. Match three of the same creature to weaken it, fill its ward meter, and seal
-        it before your moves run out.
+        it before your moves run out. Clear a floor and the next one opens with tighter moves
+        and a nastier crowd.
       </p>
       <div class="codex" id="codex"></div>
       <button id="begin-button">Begin the Watch</button>
@@ -90,10 +101,10 @@
 </main>
 
 <footer>
-  <p>Board and move budget come from a small live-ops config service.
-     If it's unreachable this still plays fine on defaults.</p>
+  <p>Board and move budget come from a small live-ops config service, then get tuned floor by
+     floor as you climb. If the service is unreachable this still plays fine on defaults.</p>
 </footer>
 
-<script src="script.js?v=3"></script>
+<script src="script.js?v=4"></script>
 </body>
 </html>
