@@ -37,10 +37,11 @@ and it's muteable from the header.
 ## Why it's built this way
 
 The board size, move budget, ward target, and how aggressively Drowspawn shows up are not
-hardcoded, they're pulled from a small companion service,
-[hollowmere-liveops](https://github.com/Omercanbasboga/hollowmere-liveops), on page load. If that
-service is asleep, slow, or you're just running this with no backend at all, it falls back to
-sensible defaults and plays exactly the same. The point was to actually be able to tune difficulty
+hardcoded. They're read on page load in the same shape the companion service,
+[hollowmere-liveops](https://github.com/Omercanbasboga/hollowmere-liveops), serves them. The
+published game reads `config/level-1.json`; add `?liveops=https://your-host` to the URL and it asks a
+running copy of the service instead. If neither answers, it falls back to sensible defaults and plays
+exactly the same. The point was to actually be able to tune difficulty
 without touching this repo, not to have a backend dependency that can break the game.
 
 ## Running locally

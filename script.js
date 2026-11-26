@@ -1,6 +1,10 @@
-// Update this once the live-ops service is actually deployed. Until then
-// (or if it's asleep on a free tier) the game just runs on DEFAULT_CONFIG.
-const CONFIG_BASE_URL = "https://hollowmere-liveops.onrender.com";
+// Where level settings come from. By default a JSON file shipped next to the
+// game, shaped exactly like the live-ops API response. Point the game at a
+// running hollowmere-liveops instead with ?liveops=https://your-host, and if
+// neither answers it falls back to DEFAULT_CONFIG.
+const LIVEOPS_URL = new URLSearchParams(location.search).get("liveops");
+const configUrl = (levelId) =>
+  LIVEOPS_URL ? `${LIVEOPS_URL.replace(/\/$/, "")}/api/configs/${levelId}` : `config/level-${levelId}.json`;
 const LEVEL_ID = "1";
 
 const DEFAULT_CONFIG = {
@@ -131,7 +135,7 @@ async function loadConfig(levelId) {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(`${CONFIG_BASE_URL}/api/configs/${levelId}`, {
+    const res = await fetch(configUrl(levelId), {
       signal: controller.signal,
     });
     clearTimeout(timeout);
@@ -144,7 +148,7 @@ async function loadConfig(levelId) {
       difficultyMultiplier: data.difficultyMultiplier,
     };
   } catch (err) {
-    console.warn("live-ops config unreachable, using defaults:", err.message);
+    console.warn("level config unreachable, using defaults:", err.message);
     return DEFAULT_CONFIG;
   }
 }

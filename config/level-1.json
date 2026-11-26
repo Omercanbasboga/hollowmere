@@ -1,0 +1,7 @@
+{
+  "levelId": "1",
+  "boardSize": 7,
+  "moveLimit": 20,
+  "wardTarget": 8,
+  "difficultyMultiplier": 1.0
+}
